@@ -28,11 +28,14 @@ RUN git clone https://github.com/LedFx/LedFx.git /LedFx \
 
 
 # RUNTIME
-FROM python:3.14-slim AS runtime
+FROM ghcr.io/home-assistant/base-debian:trixie AS runtime
+
+ENV PIP_BREAK_SYSTEM_PACKAGES=1
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    curl \
+    python3 \
+    python3-dev \
+    python3-pip \
     gcc \
     g++ \
     make \
@@ -44,7 +47,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libudev-dev \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --no-cache-dir uv
+RUN python3 -m pip install --no-cache-dir uv
 
 
 # COPY SOURCE
@@ -68,7 +71,7 @@ RUN FRONTEND_DIR="/opt/LedFx/ledfx_frontend" \
 
 # INSTALL LEDFX
 RUN cd /opt/LedFx \
-    && uv pip install --system --index-strategy unsafe-best-match .
+    && uv pip install --system --break-system-packages --index-strategy unsafe-best-match .
 
 
 # FILES
