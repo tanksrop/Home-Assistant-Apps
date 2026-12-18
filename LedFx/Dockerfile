@@ -75,7 +75,17 @@ COPY --from=builder /opt/python /opt/python
 COPY --from=builder /opt/venv /opt/venv
 COPY rootfs /
 
-RUN chmod a+x \
-    /etc/s6-overlay/s6-rc.d/init/run \
-    /etc/s6-overlay/s6-rc.d/ledfx/run \
-    /etc/s6-overlay/s6-rc.d/nginx/run
+COPY --from=builder /opt/python /opt/python
+COPY --from=builder /opt/venv /opt/venv
+COPY rootfs /
+
+RUN set -eux; \
+    if [ -f /etc/nginx/http.d/default.conf ]; then \
+        mkdir -p /etc/nginx/conf.d; \
+        mv /etc/nginx/http.d/default.conf /etc/nginx/conf.d/default.conf; \
+    fi; \
+    rm -rf /etc/nginx/http.d; \
+    chmod a+x \
+        /etc/s6-overlay/s6-rc.d/init/run \
+        /etc/s6-overlay/s6-rc.d/ledfx/run \
+        /etc/s6-overlay/s6-rc.d/nginx/run
