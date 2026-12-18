@@ -1,7 +1,7 @@
 # FRONTEND BUILD
 FROM node:22-alpine AS frontend
 
-RUN apk add --no-cache git
+RUN apk add --no-cache git curl
 
 RUN corepack enable
 
