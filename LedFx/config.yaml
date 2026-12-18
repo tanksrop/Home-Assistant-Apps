@@ -2,13 +2,14 @@
 slug: "ledfx"
 name: "LedFx"
 description: "Animate LED's with music from Music Assistant/Sendspin & other sources"
-version: "0.0.16"
+version: "0.0.17"
 stage: "experimental"
 startup: services
 init: false
 arch:
   - aarch64
   - amd64
+image: bentest2534/ledfx-hass-test
 
 # INGRESS
 ingress: true
