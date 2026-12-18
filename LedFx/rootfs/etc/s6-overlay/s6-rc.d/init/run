@@ -3,17 +3,19 @@ set -euo pipefail
 
 CFG_PATH="/config/config.json"
 
-if [ ! -f "${CFG_PATH}" ]; then
-    SENDSPIN_URL="ws://127.0.0.1:8927/sendspin"
-    if bashio::services.available "mqtt"; then
-        MQTT_HOST="$(bashio::services mqtt 'host' || true)"
-        MQTT_PORT="$(bashio::services mqtt 'port' || true)"
-        MQTT_USER="$(bashio::services mqtt 'username' || true)"
-        MQTT_PASS="$(bashio::services mqtt 'password' || true)"
-        [ -n "${MQTT_HOST}" ] || MQTT_HOST="127.0.0.1"
-        [ -n "${MQTT_PORT}" ] || MQTT_PORT="1883"
+if [ ! -s "${CFG_PATH}" ]; then
+    export SENDSPIN_URL="ws://127.0.0.1:8927/sendspin"
+    TMP_CFG="$(mktemp "${CFG_PATH}.XXXXXX")"
 
-        /opt/venv/bin/python - <<PY > "${CFG_PATH}"
+    if bashio::services.available "mqtt"; then
+        export MQTT_HOST="$(bashio::services mqtt 'host' || true)"
+        export MQTT_PORT="$(bashio::services mqtt 'port' || true)"
+        export MQTT_USER="$(bashio::services mqtt 'username' || true)"
+        export MQTT_PASS="$(bashio::services mqtt 'password' || true)"
+        [ -n "${MQTT_HOST}" ] || export MQTT_HOST="127.0.0.1"
+        [ -n "${MQTT_PORT}" ] || export MQTT_PORT="1883"
+
+        /opt/venv/bin/python - <<'PY' > "${TMP_CFG}"
 import json, os
 
 cfg = {
@@ -41,10 +43,10 @@ cfg = {
                 "description": "MQTT Integration with auto-discovery",
                 "ip_address": os.environ["MQTT_HOST"],
                 "name": "Home Assistant",
-                "password": os.environ["MQTT_PASS"],
+                "password": os.environ.get("MQTT_PASS", ""),
                 "port": int(os.environ["MQTT_PORT"]),
                 "topic": "homeassistant",
-                "username": os.environ["MQTT_USER"],
+                "username": os.environ.get("MQTT_USER", ""),
             },
             "data": [],
             "id": "home-assistant",
@@ -55,7 +57,7 @@ cfg = {
 print(json.dumps(cfg, indent=4))
 PY
     else
-        /opt/venv/bin/python - <<PY > "${CFG_PATH}"
+        /opt/venv/bin/python - <<'PY' > "${TMP_CFG}"
 import json, os
 
 cfg = {
@@ -72,6 +74,8 @@ cfg = {
 print(json.dumps(cfg, indent=4))
 PY
     fi
+
+    mv -f "${TMP_CFG}" "${CFG_PATH}"
     bashio::log.warning "NO LEDFX CONFIGURATION-FILES FOUND, RESTORED DEFAULTS!"
 fi
 
@@ -81,15 +85,18 @@ import json
 from pathlib import Path
 
 p = Path("/config/config.json")
-if p.exists():
-    data = json.loads(p.read_text())
+if p.exists() and p.stat().st_size > 0:
+    try:
+        data = json.loads(p.read_text())
+    except json.JSONDecodeError:
+        p.unlink()
+        raise SystemExit(0)
     audio = data.get("audio")
-    changed = False
     if isinstance(audio, dict) and "audio_device" in audio:
         audio.pop("audio_device", None)
-        changed = True
-    if changed:
-        p.write_text(json.dumps(data, indent=4) + "\n")
+        tmp = p.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(data, indent=4) + "\n")
+        tmp.replace(p)
 PY
 
 ln -sfn /config /root/.ledfx
