@@ -1,48 +1,96 @@
 #!/usr/bin/with-contenv bashio
-if [ ! -f "/config/config.json" ]; then {
-    echo "{"
-    echo "    \"allowed_hosts\": [\"*\"],"
-    echo "    \"allowed_origins\": [\"*\"],"
-    echo "    \"configuration_version\": \"2.3.6\","
-    echo "    \"sendspin_servers\": {"
-    echo "        \"music-assistant\": {"
-    echo "            \"client_name\": \"LedFx\","
-    echo "            \"server_url\": \"ws://127.0.0.1:8927/sendspin\""
-    echo "        }"
+set -euo pipefail
+
+CFG_PATH="/config/config.json"
+
+if [ ! -f "${CFG_PATH}" ]; then
+    SENDSPIN_URL="ws://127.0.0.1:8927/sendspin"
     if bashio::services.available "mqtt"; then
-        echo "    },"
-        echo "    \"virtuals\": ["
-        echo "        {"
-        echo "            \"auto_generated\": false,"
-        echo "            \"config\": {"
-        echo "                \"name\": \"Dummy\""
-        echo "            },"
-        echo "            \"id\": \"dummy\","
-        echo "            \"is_device\": \"dummy\""
-        echo "        }"
-        echo "    ],"
-        echo "    \"integrations\": ["
-        echo "    {"
-        echo "        \"active\": true,"
-        echo "        \"config\": {"
-        echo "            \"description\": \"MQTT Integration with auto-discovery\","
-        echo "            \"ip_address\": \"127.0.0.1\","
-        echo "            \"name\": \"Home Assistant\","
-        echo "            \"password\": \"$(bashio::services mqtt 'password')\","
-        echo "            \"port\": $(bashio::services mqtt "port"),"
-        echo "            \"topic\": \"homeassistant\","
-        echo "            \"username\": \"$(bashio::services mqtt 'username')\""
-        echo "        },"
-        echo "            \"data\": [],"
-        echo "            \"id\": \"home-assistant\","
-        echo "            \"type\": \"mqtt_hass\""
-        echo "        }"
-        echo "    ]"
+        MQTT_HOST="$(bashio::services mqtt 'host' || true)"
+        MQTT_PORT="$(bashio::services mqtt 'port' || true)"
+        MQTT_USER="$(bashio::services mqtt 'username' || true)"
+        MQTT_PASS="$(bashio::services mqtt 'password' || true)"
+        [ -n "${MQTT_HOST}" ] || MQTT_HOST="127.0.0.1"
+        [ -n "${MQTT_PORT}" ] || MQTT_PORT="1883"
+
+        /opt/venv/bin/python - <<PY > "${CFG_PATH}"
+import json, os
+
+cfg = {
+    "allowed_hosts": ["*"],
+    "allowed_origins": ["*"],
+    "configuration_version": "2.3.6",
+    "sendspin_servers": {
+        "music-assistant": {
+            "client_name": "LedFx",
+            "server_url": os.environ["SENDSPIN_URL"],
+        }
+    },
+    "virtuals": [
+        {
+            "auto_generated": False,
+            "config": {"name": "Dummy"},
+            "id": "dummy",
+            "is_device": "dummy",
+        }
+    ],
+    "integrations": [
+        {
+            "active": True,
+            "config": {
+                "description": "MQTT Integration with auto-discovery",
+                "ip_address": os.environ["MQTT_HOST"],
+                "name": "Home Assistant",
+                "password": os.environ["MQTT_PASS"],
+                "port": int(os.environ["MQTT_PORT"]),
+                "topic": "homeassistant",
+                "username": os.environ["MQTT_USER"],
+            },
+            "data": [],
+            "id": "home-assistant",
+            "type": "mqtt_hass",
+        }
+    ],
+}
+print(json.dumps(cfg, indent=4))
+PY
     else
-        echo "    }"
+        /opt/venv/bin/python - <<PY > "${CFG_PATH}"
+import json, os
+
+cfg = {
+    "allowed_hosts": ["*"],
+    "allowed_origins": ["*"],
+    "configuration_version": "2.3.6",
+    "sendspin_servers": {
+        "music-assistant": {
+            "client_name": "LedFx",
+            "server_url": os.environ["SENDSPIN_URL"],
+        }
+    },
+}
+print(json.dumps(cfg, indent=4))
+PY
     fi
-    echo "}"
-} > /config/config.json; bashio::log.warning "NO LEDFX CONFIGURATION-FILES FOUND, RESTORED DEFAULTS!"; fi
+    bashio::log.warning "NO LEDFX CONFIGURATION-FILES FOUND, RESTORED DEFAULTS!"
+fi
+
+# Normalize existing/migrated config on every boot so headless boxes don't hit KeyError: 2
+/opt/venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+
+p = Path("/config/config.json")
+if p.exists():
+    data = json.loads(p.read_text())
+    audio = data.get("audio")
+    changed = False
+    if isinstance(audio, dict) and "audio_device" in audio:
+        audio.pop("audio_device", None)
+        changed = True
+    if changed:
+        p.write_text(json.dumps(data, indent=4) + "\n")
+PY
 
 ln -sfn /config /root/.ledfx
 bashio::log.info "FINISHED INITIALIZATION!"
