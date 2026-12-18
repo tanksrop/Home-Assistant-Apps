@@ -1,6 +1,8 @@
 # FRONTEND BUILD
 FROM node:22-alpine AS frontend
 
+RUN apk add --no-cache git
+
 RUN corepack enable
 
 WORKDIR /frontend
