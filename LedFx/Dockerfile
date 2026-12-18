@@ -5,7 +5,7 @@ FROM ${BASE_IMAGE} AS frontend-builder
 
 ARG FRONTEND_REPO=https://github.com/YeonV/LedFx-Frontend-v2.git
 ARG FRONTEND_REF=main
-ARG FRONTEND_BUILD_CMD="npm ci && npm run build"
+ARG FRONTEND_BUILD_CMD="if [ -f pnpm-lock.yaml ]; then corepack enable && COREPACK_ENABLE_DOWNLOAD_PROMPT=0 pnpm install --frozen-lockfile && pnpm run build; elif [ -f yarn.lock ]; then npm install -g yarn --no-audit --no-fund && yarn install && yarn build; elif [ -f package-lock.json ]; then npm ci && npm run build; else npm install --no-audit --no-fund && npm run build; fi"
 ARG FRONTEND_DIST_DIR="build"
 ARG NODE_MAJOR=22
 
