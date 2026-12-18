@@ -1,3 +1,4 @@
+
 # DEPENDENCIES
 FROM ghcr.io/home-assistant/base-python
 
@@ -15,7 +16,8 @@ RUN apk update && apk upgrade --no-cache && apk add --no-cache \
     unzip
 
 # APP
-RUN pip install --no-cache-dir ledfx
+RUN pip install --no-cache-dir \
+    "git+https://github.com/LedFx/LedFx.git@main"
 
 # FRONTEND
 RUN set -eux; \
