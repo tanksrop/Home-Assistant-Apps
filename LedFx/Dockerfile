@@ -18,11 +18,16 @@ RUN apk update && apk upgrade --no-cache && apk add --no-cache \
 RUN pip install --no-cache-dir ledfx
 
 # FRONTEND
-RUN FRONTEND_DIR="$(python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')" \
-    && wget -qO /tmp/ledfx_frontend.zip "https://github.com/YeonV/LedFx-Frontend-v2/releases/download/2.2.0-b16/ledfx_frontend_hass.zip" \
-    && find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} + \
-    && unzip -q /tmp/ledfx_frontend.zip -d "${FRONTEND_DIR}" \
-    && rm -f /tmp/ledfx_frontend.zip
+RUN set -eux; \
+    FRONTEND_DIR="$(python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')"; \
+    wget -qO /tmp/ledfx_frontend.zip \
+      "https://github.com/YeonV/LedFx-Frontend-v2/releases/download/2.2.0-b16/ledfx_frontend_hass.zip"; \
+    find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} +; \
+    unzip -q /tmp/ledfx_frontend.zip -d /tmp/ledfx_frontend; \
+    cp -a /tmp/ledfx_frontend/ledfx_frontend_hass/. "${FRONTEND_DIR}/"; \
+    rm -rf /tmp/ledfx_frontend /tmp/ledfx_frontend.zip; \
+    test -d "${FRONTEND_DIR}/favicon"; \
+    test -f "${FRONTEND_DIR}/index.html"
 
 # SENDSPIN FIX
 RUN wget -qO "$(python -c 'import ledfx,os;print(os.path.dirname(ledfx.__file__))')/sendspin/stream.py" \
