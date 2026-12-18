@@ -35,7 +35,10 @@ RUN apk update && apk upgrade --no-cache && apk add --no-cache \
 
 
 # APP
-RUN pip install --no-cache-dir ledfx
+ARG LEDFX_COMMIT=bbf514a380bb044fe3c6b4457af984a7dcc37239
+
+RUN pip install --no-cache-dir \
+    "ledfx @ git+https://github.com/LedFx/LedFx.git@${LEDFX_COMMIT}"
 
 
 # SENDSPIN IS BROKEN IN CURRENT RELEASE,
