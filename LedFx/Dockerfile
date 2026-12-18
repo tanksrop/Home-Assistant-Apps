@@ -34,7 +34,7 @@ RUN git clone --depth 1 --branch "${FRONTEND_REF}" "${FRONTEND_REPO}" . \
 FROM ${BASE_IMAGE} AS builder
 
 ARG LEDFX_REF=main
-ARG APPLY_SENDSPIN_PATCH=0
+ARG APPLY_SENDSPIN_PATCH=1
 ARG SENDSPIN_PATCH_URL=https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c4044224515b35149a0e91a865cfe1/ledfx/sendspin/stream.py
 ARG FRONTEND_DIST_DIR="build"
 
