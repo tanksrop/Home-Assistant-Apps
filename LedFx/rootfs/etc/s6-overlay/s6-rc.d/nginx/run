@@ -1,10 +1,10 @@
 #!/command/with-contenv bashio
-    # nginx -g "daemon off;" > /dev/null 2>&1 &
-    nginx -g "daemon off;" & 
+nginx -g "daemon off;" &
+pid=$!
 
-# OVERLAY
-    pid=$!
-    while ! nc -z 127.0.0.1 8887; do sleep 0.1; done
-    bashio::log.info "STARTED NGINX!"
-    printf '\n' >&3
-    wait "$pid"
+while ! /opt/venv/bin/python -c 'import socket; s=socket.create_connection(("127.0.0.1", 8887), 0.2); s.close()' 2>/dev/null; do
+    sleep 0.1
+done
+bashio::log.info "STARTED NGINX!"
+printf '\n' >&3
+wait "$pid"
