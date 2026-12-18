@@ -4,7 +4,7 @@ if [ ! -f "/config/config.json" ]; then {
     echo "    \"allowed_hosts\": [\"*\"],"
     echo "    \"allowed_origins\": [\"*\"],"
     echo "    \"audio\": {"
-    echo "        \"audio_device\": 2"
+    echo "        \"audio_device\": 0"
     echo "    },"
     echo "    \"configuration_version\": \"2.3.6\","
     echo "    \"sendspin_servers\": {"
