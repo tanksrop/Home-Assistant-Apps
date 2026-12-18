@@ -11,6 +11,7 @@ ARG SENDSPIN_PATCH_URL=https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c
 
 ENV DEBIAN_FRONTEND=noninteractive \
     UV_LINK_MODE=copy \
+    UV_PYTHON_INSTALL_DIR=/opt/python \
     VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:${PATH}"
 
@@ -58,16 +59,19 @@ RUN set -eux; \
 FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive \
+    UV_PYTHON_INSTALL_DIR=/opt/python \
     VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:${PATH}"
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates \
+    libasound2t64 \
     libportaudio2 \
     libudev1 \
     nginx \
     && rm -rf /var/lib/apt/lists/*
 
+COPY --from=builder /opt/python /opt/python
 COPY --from=builder /opt/venv /opt/venv
 COPY rootfs /
 

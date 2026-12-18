@@ -3,11 +3,11 @@ declare -g cfg_log_level
 cfg_log_level="$(bashio::config "log_level")"
 
 if [ "${cfg_log_level}" = "Debug" ]; then
-    /opt/venv/bin/ledfx --offline --no-tray --host 0.0.0.0 --port 8888 -vv &
+    /opt/venv/bin/python -m ledfx --offline --no-tray --host 0.0.0.0 --port 8888 -vv &
 elif [ "${cfg_log_level}" = "Info" ]; then
-    /opt/venv/bin/ledfx --offline --no-tray --host 0.0.0.0 --port 8888 -v &
+    /opt/venv/bin/python -m ledfx --offline --no-tray --host 0.0.0.0 --port 8888 -v &
 else
-    /opt/venv/bin/ledfx --offline --no-tray --host 0.0.0.0 --port 8888 &
+    /opt/venv/bin/python -m ledfx --offline --no-tray --host 0.0.0.0 --port 8888 &
 fi
 pid=$!
 
