@@ -4,6 +4,7 @@ FROM ghcr.io/home-assistant/base-python
 
 RUN apk update && apk upgrade --no-cache && apk add --no-cache \
     alsa-plugins-pulse \
+    cargo \
     g++ \
     gcc \
     git \
@@ -13,6 +14,7 @@ RUN apk update && apk upgrade --no-cache && apk add --no-cache \
     portaudio-dev \
     python3-dev \
     eudev-dev \
+    rust \
     unzip
 
 # APP
