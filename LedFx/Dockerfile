@@ -1,18 +1,3 @@
-# FRONTEND BUILD
-FROM node:22-alpine AS frontend
-
-RUN apk add --no-cache git curl
-
-RUN corepack enable
-
-WORKDIR /frontend
-
-RUN git clone https://github.com/YeonV/LedFx-Frontend-v2.git .
-
-RUN yarn install
-RUN yarn build
-
-
 # DEPENDENCIES
 FROM ghcr.io/home-assistant/base-python
 
@@ -26,14 +11,19 @@ RUN apk update && apk upgrade --no-cache && apk add --no-cache \
     nginx \
     portaudio-dev \
     python3-dev \
-    eudev-dev
+    eudev-dev \
+    unzip
 
 # APP
 RUN pip install --no-cache-dir ledfx
 
 # FRONTEND
-# Destination needs verification against the installed package.
-COPY --from=frontend /frontend/build/ /tmp/ledfx-frontend/
+RUN FRONTEND_DIR="$(python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')" \
+    && wget -qO /tmp/ledfx_frontend_hass.zip \
+        https://github.com \
+    && find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} + \
+    && unzip -q /tmp/ledfx_frontend_hass.zip -d "${FRONTEND_DIR}" \
+    && rm -f /tmp/ledfx_frontend_hass.zip
 
 # SENDSPIN FIX
 RUN wget -qO "$(python -c 'import ledfx,os;print(os.path.dirname(ledfx.__file__))')/sendspin/stream.py" \
