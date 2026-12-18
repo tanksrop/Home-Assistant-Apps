@@ -14,46 +14,61 @@ RUN corepack enable \
     && corepack prepare yarn@1.22.22 --activate
 
 RUN yarn install --frozen-lockfile --ignore-scripts
-
 RUN yarn buildledfx
 
 
-# DEPENDENCIES
-FROM ghcr.io/home-assistant/base-python
+# LEDFX SOURCE (CACHED SEPARATELY)
+FROM alpine/git AS ledfx-source
 
-RUN apk update && apk upgrade --no-cache && apk add --no-cache \
-    alsa-plugins-pulse \
-    g++ \
-    gcc \
-    git \
-    linux-headers \
-    make \
-    nginx \
-    portaudio-dev \
-    python3-dev \
-    eudev-dev
-
-
-# APP
 ARG LEDFX_COMMIT=bbf514a380bb044fe3c6b4457af984a7dcc37239
 
-RUN pip install --no-cache-dir \
-    "ledfx @ git+https://github.com/LedFx/LedFx.git@${LEDFX_COMMIT}"
+RUN git clone https://github.com/LedFx/LedFx.git /LedFx \
+    && cd /LedFx \
+    && git checkout "${LEDFX_COMMIT}"
 
 
-# SENDSPIN IS BROKEN IN CURRENT RELEASE,
-# APPLYING FIX FROM MAINBRANCH
-RUN wget -qO "$(python -c 'import ledfx,os;print(os.path.dirname(ledfx.__file__))')/sendspin/stream.py" \
-    https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c4044224515b35149a0e91a865cfe1/ledfx/sendspin/stream.py
+# RUNTIME
+FROM python:3.14-slim AS runtime
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git \
+    curl \
+    gcc \
+    g++ \
+    make \
+    pkg-config \
+    cmake \
+    nginx \
+    portaudio19-dev \
+    libasound2-dev \
+    libudev-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir uv
+
+
+# COPY SOURCE
+COPY --from=ledfx-source /LedFx /opt/LedFx
+
+
+# SENDSPIN PATCH
+RUN curl -fsSL \
+    https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c4044224515b35149a0e91a865cfe1/ledfx/sendspin/stream.py \
+    -o /opt/LedFx/ledfx/sendspin/stream.py
 
 
 # FRONTEND V2
 COPY --from=frontend /frontend/build/ /tmp/ledfx-frontend/
 
-RUN FRONTEND_DIR="$(python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')" \
+RUN FRONTEND_DIR="/opt/LedFx/ledfx_frontend" \
     && find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} + \
     && cp -a /tmp/ledfx-frontend/. "${FRONTEND_DIR}/" \
     && rm -rf /tmp/ledfx-frontend
+
+
+# INSTALL LEDFX
+RUN cd /opt/LedFx \
+    && uv pip install --system --index-strategy unsafe-best-match .
 
 
 # FILES
