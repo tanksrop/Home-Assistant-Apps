@@ -1,19 +1,16 @@
 #!/command/with-contenv bashio
-declare -g cfg_log_level
-cfg_log_level="$(bashio::config "log_level")"
+    declare -g "cfg_log_level"="$(bashio::config "log_level")"
+    if   [ "${cfg_log_level?}" = "Debug" ]; then
+        ledfx --offline --no-tray --host :: --port 8888 -vv &
+    elif [ "${cfg_log_level?}" = "Info" ]; then
+        ledfx --offline --no-tray --host :: --port 8888 -v &
+    else
+        ledfx --offline --no-tray --host :: --port 8888 &
+    fi
 
-if [ "${cfg_log_level}" = "Debug" ]; then
-    /opt/venv/bin/python -m ledfx --offline --no-tray --host 0.0.0.0 --port 8888 -vv &
-elif [ "${cfg_log_level}" = "Info" ]; then
-    /opt/venv/bin/python -m ledfx --offline --no-tray --host 0.0.0.0 --port 8888 -v &
-else
-    /opt/venv/bin/python -m ledfx --offline --no-tray --host 0.0.0.0 --port 8888 &
-fi
-pid=$!
-
-while ! /opt/venv/bin/python -c 'import socket; s=socket.create_connection(("127.0.0.1", 8888), 0.2); s.close()' 2>/dev/null; do
-    sleep 0.1
-done
-bashio::log.info "STARTED LEDFX!"
-printf '\n' >&3
-wait "$pid"
+# OVERLAY
+    pid=$!
+    while ! nc -z ::1 8888; do sleep 0.1; done
+    bashio::log.info "STARTED LEDFX!"
+    printf '\n' >&3
+    wait "$pid"

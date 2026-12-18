@@ -1,4 +1,4 @@
 build_from:
-  amd64: ghcr.io/home-assistant/base-debian:trixie
-  aarch64: ghcr.io/home-assistant/base-debian:trixie
+  amd64: ghcr.io/home-assistant/base-python
+  aarch64: ghcr.io/home-assistant/base-python
 image: bentest2534/ledfx-hass-test
