@@ -19,11 +19,10 @@ RUN pip install --no-cache-dir ledfx
 
 # FRONTEND
 RUN FRONTEND_DIR="$(python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')" \
-    && wget -qO /tmp/ledfx_frontend_hass.zip \
-        https://github.com \
+    && wget -qO /tmp/ledfx_frontend.zip "RELEASE_ASSET_URL" \
     && find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} + \
-    && unzip -q /tmp/ledfx_frontend_hass.zip -d "${FRONTEND_DIR}" \
-    && rm -f /tmp/ledfx_frontend_hass.zip
+    && unzip -q /tmp/ledfx_frontend.zip -d "${FRONTEND_DIR}" \
+    && rm -f /tmp/ledfx_frontend.zip
 
 # SENDSPIN FIX
 RUN wget -qO "$(python -c 'import ledfx,os;print(os.path.dirname(ledfx.__file__))')/sendspin/stream.py" \
