@@ -24,8 +24,8 @@ ARG LEDFX_COMMIT=bbf514a380bb044fe3c6b4457af984a7dcc37239
 
 RUN git clone https://github.com/LedFx/LedFx.git /LedFx \
     && cd /LedFx \
-    && git checkout "${LEDFX_COMMIT}"
-
+    && git fetch https://github.com/AnnikenYT/LedFx.git feat/sendspin-artwork \
+    && git checkout FETCH_HEAD
 
 # PYTHON BUILDER
 FROM ghcr.io/home-assistant/base-debian:trixie AS ledfx-builder
