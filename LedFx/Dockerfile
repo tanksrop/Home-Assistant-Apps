@@ -27,8 +27,8 @@ RUN git clone https://github.com/LedFx/LedFx.git /LedFx \
     && git checkout "${LEDFX_COMMIT}"
 
 
-# RUNTIME
-FROM ghcr.io/home-assistant/base-debian:trixie AS runtime
+# PYTHON BUILDER
+FROM ghcr.io/home-assistant/base-debian:trixie AS ledfx-builder
 
 ENV PIP_BREAK_SYSTEM_PACKAGES=1
 
@@ -41,7 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     make \
     pkg-config \
     cmake \
-    nginx \
+    curl \
     portaudio19-dev \
     libasound2-dev \
     libudev-dev \
@@ -49,18 +49,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 RUN python3 -m pip install --no-cache-dir uv
 
-
-# COPY SOURCE
+# Copy LedFx source
 COPY --from=ledfx-source /LedFx /opt/LedFx
 
-
-# SENDSPIN PATCH
+# Apply Sendspin patch
 RUN curl -fsSL \
     https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c4044224515b35149a0e91a865cfe1/ledfx/sendspin/stream.py \
     -o /opt/LedFx/ledfx/sendspin/stream.py
 
-
-# FRONTEND V2
+# Install frontend v2 into LedFx package
 COPY --from=frontend /frontend/build/ /tmp/ledfx-frontend/
 
 RUN FRONTEND_DIR="/opt/LedFx/ledfx_frontend" \
@@ -68,13 +65,37 @@ RUN FRONTEND_DIR="/opt/LedFx/ledfx_frontend" \
     && cp -a /tmp/ledfx-frontend/. "${FRONTEND_DIR}/" \
     && rm -rf /tmp/ledfx-frontend
 
-
-# INSTALL LEDFX
+# Install LedFx and dependencies into an isolated directory
 RUN cd /opt/LedFx \
-    && uv pip install --system --break-system-packages --index-strategy unsafe-best-match .
+    && uv pip install \
+        --python /usr/bin/python3 \
+        --target /opt/python-packages \
+        --index-strategy unsafe-best-match \
+        .
 
 
-# FILES
+# FINAL RUNTIME
+FROM ghcr.io/home-assistant/base-debian:trixie AS runtime
+
+# Runtime Python and shared libraries only
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 \
+    nginx \
+    netcat-openbsd \
+    curl \
+    libportaudio2 \
+    libasound2 \
+    libudev1 \
+    libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy installed Python packages, not the source tree
+COPY --from=ledfx-builder /opt/python-packages /opt/python-packages
+
+ENV PYTHONPATH=/opt/python-packages
+ENV PATH="/opt/python-packages/bin:${PATH}"
+
+# Copy add-on files
 COPY rootfs /
 
 RUN chmod a+x \
