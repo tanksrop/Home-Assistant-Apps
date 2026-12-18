@@ -19,7 +19,7 @@ RUN pip install --no-cache-dir ledfx
 
 # FRONTEND
 RUN FRONTEND_DIR="$(python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')" \
-    && wget -qO /tmp/ledfx_frontend.zip "RELEASE_ASSET_URL" \
+    && wget -qO /tmp/ledfx_frontend.zip "https://github.com/YeonV/LedFx-Frontend-v2/releases/download/2.2.0-b16/ledfx_frontend_hass.zip" \
     && find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} + \
     && unzip -q /tmp/ledfx_frontend.zip -d "${FRONTEND_DIR}" \
     && rm -f /tmp/ledfx_frontend.zip
