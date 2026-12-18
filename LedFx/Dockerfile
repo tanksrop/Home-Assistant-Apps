@@ -1,46 +1,77 @@
+ARG BASE_IMAGE=ghcr.io/home-assistant/base-debian:trixie
 
-# DEPENDENCIES
-FROM ghcr.io/home-assistant/base-python
+# --- Stage 1: install Python 3.14, LedFx + frontend bundle via uv ---
+FROM ${BASE_IMAGE} AS builder
 
-RUN apk update && apk upgrade --no-cache && apk add --no-cache \
-    alsa-plugins-pulse \
-    cargo \
-    g++ \
-    gcc \
+ARG LEDFX_REF=main
+ARG FRONTEND_URL=https://github.com/YeonV/LedFx-Frontend-v2/releases/download/2.2.0-b16/ledfx_frontend_hass.zip
+ARG FRONTEND_SHA256=da02f6ff96ccb20c90d61a718b12f135742c5628effca52e99b191de585ea8d4
+ARG APPLY_SENDSPIN_PATCH=0
+ARG SENDSPIN_PATCH_URL=https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c4044224515b35149a0e91a865cfe1/ledfx/sendspin/stream.py
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    UV_LINK_MODE=copy \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:${PATH}"
+
+COPY --from=ghcr.io/astral-sh/uv:0.12.13 /uv /uvx /usr/local/bin/
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    ca-certificates \
+    curl \
     git \
-    linux-headers \
-    make \
-    nginx \
-    portaudio-dev \
-    python3-dev \
-    eudev-dev \
-    rust \
-    unzip
+    libasound2-dev \
+    libportaudio2 \
+    libudev1 \
+    pkg-config \
+    unzip \
+    && rm -rf /var/lib/apt/lists/*
 
-# APP
-RUN pip install --no-cache-dir \
-    "git+https://github.com/LedFx/LedFx.git@main"
+RUN uv python install 3.14 \
+    && uv venv --python 3.14 /opt/venv \
+    && uv pip install --python /opt/venv/bin/python --no-cache \
+       "git+https://github.com/LedFx/LedFx.git@${LEDFX_REF}"
 
-# FRONTEND
 RUN set -eux; \
-    FRONTEND_DIR="$(python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')"; \
-    wget -qO /tmp/ledfx_frontend.zip \
-      "https://github.com/YeonV/LedFx-Frontend-v2/releases/download/2.2.0-b16/ledfx_frontend_hass.zip"; \
-    find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} +; \
+    FRONTEND_DIR="$(/opt/venv/bin/python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')"; \
+    curl -fsSL "${FRONTEND_URL}" -o /tmp/ledfx_frontend.zip; \
+    echo "${FRONTEND_SHA256}  /tmp/ledfx_frontend.zip" | sha256sum -c -; \
+    rm -rf /tmp/ledfx_frontend; \
+    mkdir -p /tmp/ledfx_frontend; \
     unzip -q /tmp/ledfx_frontend.zip -d /tmp/ledfx_frontend; \
+    find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} +; \
     cp -a /tmp/ledfx_frontend/ledfx_frontend_hass/. "${FRONTEND_DIR}/"; \
     rm -rf /tmp/ledfx_frontend /tmp/ledfx_frontend.zip; \
     test -d "${FRONTEND_DIR}/favicon"; \
     test -f "${FRONTEND_DIR}/index.html"
 
-# SENDSPIN FIX
-RUN wget -qO "$(python -c 'import ledfx,os;print(os.path.dirname(ledfx.__file__))')/sendspin/stream.py" \
-    https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c4044224515b35149a0e91a865cfe1/ledfx/sendspin/stream.py
+RUN set -eux; \
+    if [ "${APPLY_SENDSPIN_PATCH}" = "1" ]; then \
+        TARGET="$(/opt/venv/bin/python -c 'import ledfx,os;print(os.path.dirname(ledfx.__file__))')/sendspin/stream.py"; \
+        test -f "${TARGET}"; \
+        curl -fsSL "${SENDSPIN_PATCH_URL}" -o "${TARGET}"; \
+    fi; \
+    /opt/venv/bin/python -c "import ledfx, ledfx_frontend; print('OK:', ledfx.__file__, ledfx_frontend.__file__)"
 
-# FILES
+# --- Stage 2: lean HA App runtime ---
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:${PATH}"
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    libportaudio2 \
+    libudev1 \
+    nginx \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=builder /opt/venv /opt/venv
 COPY rootfs /
 
 RUN chmod a+x \
-    "/etc/s6-overlay/s6-rc.d/init/run" \
-    "/etc/s6-overlay/s6-rc.d/ledfx/run" \
-    "/etc/s6-overlay/s6-rc.d/nginx/run"
+    /etc/s6-overlay/s6-rc.d/init/run \
+    /etc/s6-overlay/s6-rc.d/ledfx/run \
+    /etc/s6-overlay/s6-rc.d/nginx/run
