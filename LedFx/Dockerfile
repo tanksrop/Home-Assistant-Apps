@@ -1,13 +1,42 @@
 ARG BASE_IMAGE=ghcr.io/home-assistant/base-debian:trixie
 
-# --- Stage 1: install Python 3.14, LedFx + frontend bundle via uv ---
+# --- Stage 1a: build LedFx-Frontend-v2 from source ---
+FROM ${BASE_IMAGE} AS frontend-builder
+
+ARG FRONTEND_REPO=https://github.com/YeonV/LedFx-Frontend-v2.git
+ARG FRONTEND_REF=main
+ARG FRONTEND_BUILD_CMD="npm ci && npm run build"
+ARG FRONTEND_DIST_DIR="build"
+ARG NODE_MAJOR=22
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    curl \
+    git \
+    gnupg \
+    python3 \
+    make \
+    g++ \
+    && mkdir -p /etc/apt/keyrings \
+    && curl -fsSL "https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key" | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \
+    && echo "deb [signed-by=/etc/apt/keyrings/nodesource.gpg] https://deb.nodesource.com/node_${NODE_MAJOR}.x nodistro main" > /etc/apt/sources.list.d/nodesource.list \
+    && apt-get update && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src/frontend
+RUN git clone --depth 1 --branch "${FRONTEND_REF}" "${FRONTEND_REPO}" . \
+    && sh -c "${FRONTEND_BUILD_CMD}" \
+    && test -f "${FRONTEND_DIST_DIR}/index.html"
+
+# --- Stage 1b: install Python 3.14 + LedFx via uv ---
 FROM ${BASE_IMAGE} AS builder
 
 ARG LEDFX_REF=main
-ARG FRONTEND_URL=https://github.com/YeonV/LedFx-Frontend-v2/releases/download/2.2.0-b16/ledfx_frontend_hass.zip
-ARG FRONTEND_SHA256=da02f6ff96ccb20c90d61a718b12f135742c5628effca52e99b191de585ea8d4
 ARG APPLY_SENDSPIN_PATCH=0
 ARG SENDSPIN_PATCH_URL=https://raw.githubusercontent.com/LedFx/LedFx/d0423a6bd6c4044224515b35149a0e91a865cfe1/ledfx/sendspin/stream.py
+ARG FRONTEND_DIST_DIR="build"
 
 ENV DEBIAN_FRONTEND=noninteractive \
     UV_LINK_MODE=copy \
@@ -26,7 +55,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libportaudio2 \
     libudev1 \
     pkg-config \
-    unzip \
     && rm -rf /var/lib/apt/lists/*
 
 RUN uv python install 3.14 \
@@ -34,17 +62,15 @@ RUN uv python install 3.14 \
     && uv pip install --python /opt/venv/bin/python --no-cache \
        "git+https://github.com/LedFx/LedFx.git@${LEDFX_REF}"
 
+COPY --from=frontend-builder /src/frontend /tmp/frontend_src
+
 RUN set -eux; \
     FRONTEND_DIR="$(/opt/venv/bin/python -c 'import ledfx_frontend,os;print(os.path.dirname(ledfx_frontend.__file__))')"; \
-    curl -fsSL "${FRONTEND_URL}" -o /tmp/ledfx_frontend.zip; \
-    echo "${FRONTEND_SHA256}  /tmp/ledfx_frontend.zip" | sha256sum -c -; \
-    rm -rf /tmp/ledfx_frontend; \
-    mkdir -p /tmp/ledfx_frontend; \
-    unzip -q /tmp/ledfx_frontend.zip -d /tmp/ledfx_frontend; \
+    DIST="/tmp/frontend_src/${FRONTEND_DIST_DIR}"; \
+    test -f "${DIST}/index.html"; \
     find "${FRONTEND_DIR}" -mindepth 1 ! -name '__init__.py' -exec rm -rf {} +; \
-    cp -a /tmp/ledfx_frontend/ledfx_frontend_hass/. "${FRONTEND_DIR}/"; \
-    rm -rf /tmp/ledfx_frontend /tmp/ledfx_frontend.zip; \
-    test -d "${FRONTEND_DIR}/favicon"; \
+    cp -a "${DIST}/." "${FRONTEND_DIR}/"; \
+    rm -rf /tmp/frontend_src; \
     test -f "${FRONTEND_DIR}/index.html"
 
 RUN set -eux; \
@@ -70,10 +96,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libudev1 \
     nginx \
     && rm -rf /var/lib/apt/lists/*
-
-COPY --from=builder /opt/python /opt/python
-COPY --from=builder /opt/venv /opt/venv
-COPY rootfs /
 
 COPY --from=builder /opt/python /opt/python
 COPY --from=builder /opt/venv /opt/venv
